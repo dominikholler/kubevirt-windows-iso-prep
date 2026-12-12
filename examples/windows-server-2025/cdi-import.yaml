@@ -1,0 +1,27 @@
+# Imports the Windows Server 2025 Evaluation ISO from Microsoft's stable
+# software-static download host into a Filesystem PVC. This is the "source"
+# referenced by manifests/job.yaml.tmpl: it is never written to by the Job.
+#
+#   oc apply -f examples/windows-server-2025/cdi-import.yaml
+#   oc wait --for=jsonpath='{.status.phase}'=Succeeded dv/windows2k25-iso-source --timeout=30m
+apiVersion: cdi.kubevirt.io/v1beta1
+kind: DataVolume
+metadata:
+  name: windows2k25-iso-source
+  annotations:
+    # CDI defaults to WaitForFirstConsumer on this cluster's default
+    # StorageClass; request immediate binding so the import starts without a
+    # consumer pod, per the documented option in CDI's
+    # waitforfirstconsumer-storage-handling.md.
+    cdi.kubevirt.io/storage.bind.immediate.requested: 'true'
+spec:
+  source:
+    http:
+      url: "https://software-static.download.prss.microsoft.com/dbazure/998969d5-f34g-4e03-ac9d-1f9786c66749/26100.32230.260111-0550.lt_release_svc_refresh_SERVER_EVAL_x64FRE_en-us.iso"
+  storage:
+    accessModes:
+      - ReadWriteOnce
+    volumeMode: Filesystem
+    resources:
+      requests:
+        storage: 10Gi
