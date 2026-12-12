@@ -1,0 +1,24 @@
+# Builds iso-modifier in-cluster (OpenShift BuildConfig + ImageStream) so no
+# external registry push is needed. Start a build with:
+#   oc apply -f manifests/build.yaml
+#   oc start-build iso-modifier --from-dir=iso-modifier --follow
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: iso-modifier
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: iso-modifier
+spec:
+  source:
+    type: Binary
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: Containerfile
+  output:
+    to:
+      kind: ImageStreamTag
+      name: iso-modifier:latest

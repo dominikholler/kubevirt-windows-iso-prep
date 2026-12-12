@@ -1,0 +1,20 @@
+# Bundles the same tools the upstream kubevirt-tekton-tasks modify-windows-iso-file
+# task uses (guestfish, xorriso, qemu-img) into one image, so the whole rebuild
+# runs as a single Job container instead of three Tekton steps.
+FROM registry.fedoraproject.org/fedora-minimal:latest
+
+RUN microdnf install -y --setopt=install_weak_deps=0 \
+        libguestfs-tools-c \
+        qemu-img \
+        xorriso \
+    && microdnf clean all
+
+COPY --chmod=0555 modify-iso.sh /usr/local/bin/modify-iso.sh
+
+# libguestfs builds its supermin appliance on first run and caches it under
+# $HOME/.cache; point HOME at /tmp so this works under an arbitrary,
+# non-root UID (e.g. OpenShift's restricted SCC).
+ENV HOME=/tmp \
+    LIBGUESTFS_BACKEND=direct
+
+ENTRYPOINT ["/usr/local/bin/modify-iso.sh"]

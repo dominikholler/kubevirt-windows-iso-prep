@@ -1,0 +1,62 @@
+# Minimal VM to prove no-prompt UEFI boot: blank root disk + the rebuilt
+# no-prompt ISO as a read-only CD-ROM. No answer file and no VirtIO drivers
+# are attached (out of scope for this repo) -- the only thing this VM proves
+# is that Windows Setup starts on its own, without "Press any key to boot
+# from CD or DVD" and without any input.
+#
+# Set WINDOWS_ISO_PVC to the output PVC name from manifests/rebuild-job.yaml
+# (OUTPUT_NAME) before applying, e.g.:
+#   sed "s/\${WINDOWS_ISO_PVC}/windows2k25-iso-noprompt-v1/" vm-boot-test.yaml | oc apply -f -
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: windows2k25-boot-test
+  labels:
+    app.kubernetes.io/part-of: kubevirt-windows-iso-prep
+spec:
+  dataVolumeTemplates:
+    - metadata:
+        name: windows2k25-boot-test-root-dv
+      spec:
+        source:
+          blank: {}
+        storage:
+          resources:
+            requests:
+              storage: 64Gi
+  runStrategy: RerunOnFailure
+  instancetype:
+    name: u1.large
+  # windows.2k25.virtio already carries persistent EFI + Secure Boot and a
+  # persistent vTPM (VirtualMachineClusterPreference, see
+  # kubevirt-example-vms), so no explicit firmware/tpm block is needed here.
+  preference:
+    name: windows.2k25.virtio
+  template:
+    spec:
+      domain:
+        devices:
+          interfaces:
+            - name: default
+              model: virtio
+              masquerade: {}
+          disks:
+            - bootOrder: 1
+              disk:
+                bus: virtio
+              name: rootdisk
+            - bootOrder: 2
+              cdrom:
+                bus: sata
+                readOnly: true
+              name: win-iso
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - dataVolume:
+            name: windows2k25-boot-test-root-dv
+          name: rootdisk
+        - name: win-iso
+          persistentVolumeClaim:
+            claimName: "${WINDOWS_ISO_PVC}"

@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ShellCheck
+        uses: ludeeus/action-shellcheck@master
+        with:
+          scandir: .
+      - name: yamllint
+        run: |
+          pip install --user yamllint
+          python3 -m yamllint -d "{extends: default, rules: {line-length: disable, document-start: disable}}" \
+            manifests examples .github/workflows
+
+  synthetic-fixture-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build iso-modifier and run tests against a synthetic fixture
+        run: tests/modify-iso-test.sh

@@ -1,0 +1,89 @@
+# A versioned output PVC and the Job that fills it -- the whole rebuild
+# mechanism is these two objects. See README.md's Quickstart for the
+# `sed` + `oc apply` + `oc wait` commands that fill in and run this file.
+#
+# ${OUTPUT_NAME}, ${JOB_NAME}, ${SOURCE_PVC}, ${MODIFIER_IMAGE} are the only
+# things that vary per run. Storage sizes and the storage class are plain
+# literal values below, not parameters: edit them directly if 10Gi/16Gi or
+# the cluster's default StorageClass don't fit your case.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: "${OUTPUT_NAME}"
+  labels:
+    app.kubernetes.io/part-of: kubevirt-windows-iso-prep
+    kubevirt-windows-iso-prep/role: output
+spec:
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 10Gi
+  # storageClassName intentionally omitted: the cluster default applies.
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: "${JOB_NAME}"
+  labels:
+    app.kubernetes.io/part-of: kubevirt-windows-iso-prep
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: kubevirt-windows-iso-prep
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+        # CDI-imported and published disk.img files are owned by UID/GID 107
+        # (kubevirt.io/user-guide/storage/disks_and_volumes/); supplementalGroups
+        # grants this pod's arbitrary non-root UID group access to both PVCs.
+        # (fsGroup would do the same, but restricted SCCs only allow it from
+        # the namespace's assigned range, which doesn't include 107.)
+        supplementalGroups: [107]
+      containers:
+        - name: modify-iso
+          image: "${MODIFIER_IMAGE}"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: SOURCE_ISO
+              value: /source/disk.img
+            - name: OUTPUT_DIR
+              value: /output
+            - name: SCRATCH_DIR
+              value: /scratch
+            - name: MODIFIER_IMAGE_DIGEST
+              value: "${MODIFIER_IMAGE}"
+          resources:
+            limits:
+              devices.kubevirt.io/kvm: "1"
+            requests:
+              devices.kubevirt.io/kvm: "1"
+          volumeMounts:
+            - name: source
+              mountPath: /source
+              readOnly: true
+            - name: output
+              mountPath: /output
+            - name: scratch
+              mountPath: /scratch
+      volumes:
+        - name: source
+          persistentVolumeClaim:
+            claimName: "${SOURCE_PVC}"
+            readOnly: true
+        - name: output
+          persistentVolumeClaim:
+            claimName: "${OUTPUT_NAME}"
+        - name: scratch
+          emptyDir:
+            sizeLimit: 16Gi
